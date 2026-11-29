@@ -331,9 +331,10 @@ const SUITES = [
   { name: "awesome-readme（README 预览：仓库解析 + 渲染器结构 + 伪链接拦截）", file: "awesome-readme.mjs" },
   // ── 市场「最近动静」快照对比 ──
   // 用户报「切换页面重新进入时重复读取」：每次进市场，最近动静就多一对「SkillHub 新增 20 /
-  // 移除 20」。根因是技能侧把 SkillHub「下载量（本页排序）」首页当成了稳定目录——那一档不给
-  // 上游发 sortBy，无 ORDER BY 的 LIMIT 20 每次返回随机 20 条（实测重合 0/20）。修复分三层：
+  // 移除 20」。根因是技能侧把 SkillHub「下载量」首页当成了稳定目录——那一档当时因上游故障
+  // 不给 sortBy，无 ORDER BY 的 LIMIT 20 每次返回随机 20 条（实测重合 0/20）。修复分三层：
   // basis（同一份清单才互比）+ 重合度闸门（全增全删一律静默换基线）+ 存储升 v2（丢弃 v1 脏数据）。
+  // 上游已于 2026-11 恢复 sortBy=downloads（issue #32），四档都是全局序，闸门仍是兜底。
   // 切片抽进 vm 真跑，第 5 节把 v1 语义注回同一份切片做反向自测。零网络零写盘。
   { name: "market-pulse（最近动静：basis 可比性 / 重合度闸门 / v1 脏数据丢弃）", file: "market-pulse.mjs" },
   // ── SkillHub 技能链路（issue #4，2026-10-26）──

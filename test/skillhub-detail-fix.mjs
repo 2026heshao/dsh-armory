@@ -176,6 +176,56 @@ try {
     delete DETAIL_BODY.description_zh;
     delete DETAIL_BODY.skill.summary_en;
   }
+  // ── 5. issue #32：下载量排序回到上游全局序（含上游再挂起时的回退）──────────
+  // 2026-10 那次「sortBy=downloads 挂到超时」是上游故障，被当成能力下线后，下载量排序降级成
+  // 「当前页内降序」——用户看到的排行榜只是 20 条里的排序。2026-11-29 复测上游已恢复，本节钉住
+  // 两件事：① 排序参数必须真的发给上游；② 万一再挂，回退到老口径而不是整页失败。
+  section("5. wbSkillCatalog：下载量排序发上游全局序，失败才回退页内降序");
+  {
+    requests.length = 0;
+    await wbSkillCatalog({ page: 1, pageSize: 20 });
+    ok("5.1 默认档（下载量）必须带 sortBy=downloads 发上游",
+      requests.some((url) => url.includes("sortBy=downloads")), requests.join(" | "));
+
+    requests.length = 0;
+    await wbSkillCatalog({ page: 1, pageSize: 20, sort: "installs" });
+    ok("5.2 其它排序不受影响", requests.some((url) => url.includes("sortBy=installs")), requests.join(" | "));
+
+    // 回退：带 sortBy 的那次用超时异常模拟（与真实故障同一条错误通道）。
+    const fallbackCalls = [];
+    const unsortedPage = {
+      data: {
+        total: 3,
+        skills: [9, 300, 50].map((downloads, index) => ({
+          slug: `s${index}`,
+          name: `s${index}`,
+          namespace: { handle: "user_x" },
+          downloads,
+        })),
+      },
+    };
+    globalThis.fetch = async (url) => {
+      const target = String(url);
+      fallbackCalls.push(target);
+      if (target.includes("sortBy=")) {
+        const timeout = new Error("The operation was aborted due to timeout");
+        timeout.name = "TimeoutError";
+        throw timeout;
+      }
+      return new globalThis.Response(JSON.stringify(unsortedPage), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+    const fallback = await wbSkillCatalog({ page: 1, pageSize: 3, sort: "downloads" });
+    ok("5.3 上游挂起时自动重发一次、且第二次不带 sortBy",
+      fallbackCalls.length === 2 && !fallbackCalls[1].includes("sortBy="), fallbackCalls.join(" | "));
+    ok("5.4 回退后本页仍按所选字段（下载量）降序",
+      fallback.skills.map((skill) => skill.downloads).join(",") === "300,50,9",
+      fallback.skills.map((skill) => skill.downloads).join(","));
+    ok("5.5 回退不改写 page / sort 语义",
+      fallback.page === 1 && fallback.sort === "downloads" && fallback.total === 3);
+  }
 } finally {
   globalThis.fetch = realFetch;
 }
