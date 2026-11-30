@@ -3179,5 +3179,61 @@
         "sha256": "5289E6B563AB92777E9D5B0E5C368D87172BE4B8381CE8F81989950059CBC807"
       }
     ]
+  },
+  {
+    "deployedAt": "2026-11-30T05:23:55.500Z",
+    "source": "D:/桌面/AI Port/DSH plugins/dsh-armory/lib",
+    "target": "C:\\Users\\LENOVO\\.dsh\\profiles\\desktop\\node_modules\\dsh-armory\\lib",
+    "mode": "manual-copy (.deploy-apply.mjs)",
+    "files": [
+      {
+        "name": "client.js",
+        "kind": "更新",
+        "sha256": "5D85BC0A98918B94529A547759EE1B0021A2771B1E7F6BECEB9CF20132F0805D"
+      },
+      {
+        "name": "index.js",
+        "kind": "更新",
+        "sha256": "FB4632DB07440B6C461D21BF24E68438A7C5D872325A875D3DD398D6DBE8E46E"
+      },
+      {
+        "name": "mcp-registry.js",
+        "kind": "更新",
+        "sha256": "8164EA6C92CC1D14A4B2FC8E431A2336173E27BF380E79BE6D680898E43C0218"
+      },
+      {
+        "name": "tool-ledger.js",
+        "kind": "更新",
+        "sha256": "AF709446B052D5865AED217AC6A02432E07CC1901D65C99DBAE789700F123657"
+      },
+      {
+        "name": "workspace-runtime.js",
+        "kind": "更新",
+        "sha256": "1171F96785347CEA2C944352145540909B03DD296195D318A5ED4861F24F0709"
+      }
+    ]
+  },
+  {
+    "deployedAt": "2026-11-30T11:11:32.061Z",
+    "source": "D:/桌面/AI Port/DSH plugins/dsh-armory/lib",
+    "target": "C:\\Users\\LENOVO\\.dsh\\profiles\\desktop\\node_modules\\dsh-armory\\lib",
+    "mode": "manual-copy (.deploy-apply.mjs)",
+    "files": [
+      {
+        "name": "mcp-registry.js",
+        "kind": "更新",
+        "sha256": "1FB2FB360A548FE277C279897ADF9FC50C63C416E324F9BD69AC47B8FD9061CA"
+      },
+      {
+        "name": "whats-new-en.js",
+        "kind": "更新",
+        "sha256": "A4E633D37D83622AC7F5F1FFB78F733E6C85076E8562DA5164E959490CC063AC"
+      },
+      {
+        "name": "whats-new.js",
+        "kind": "更新",
+        "sha256": "46D0569DD0B2178DAD6FB4C4103B363C4EF85C07231B78F0A542C4A5AD9F5D13"
+      }
+    ]
   }
 ]

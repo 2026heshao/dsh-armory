@@ -227,6 +227,24 @@ ok("组件把期望视口坐标交给包含块换算", component.includes("const
 		component.includes("onMouseLeave: () => { pointerInside.current = false; scheduleCollapse(); }")
 		&& !/onMouseLeave:[^\n]*setOpen\(false\)/.test(component));
 	ok("常驻菜单补上滚动退场", component.includes("window.addEventListener('scroll', onScroll, true)"));
+	// #31 追评回归（v2.5.15 之后）：v2.5.14 把「任意 scroll 即关」当退场条件，结果流式输出
+	// 时的会话自动滚动、输入框增高、面板重排都会在打开后的下一帧冒一个 scroll——用户点了
+	// 图标，菜单一闪就没了。现在锁三件事：① 滚动只重定位；② trigger 整块出视口才退场；
+	// ③ 回调按 rAF 节流且卸载可取消。
+	ok("滚动先跟随重定位而不是直接关闭", component.includes("remeasureRef.current?.()"));
+	ok("只有 trigger 滚出视口才关菜单", component.includes("rect.bottom <= 0 || rect.top >= vh"));
+	ok("滚动回调按 rAF 节流", component.includes("if (scrollRaf.current) return;")
+		&& component.includes("scrollRaf.current = requestAnimationFrame("));
+	ok("卸载时取消未执行的滚动回调", component.includes("cancelAnimationFrame(scrollRaf.current)"));
+	// 反向自测：把「见到 scroll 就关」注回去，上面第二条必须变红。
+	{
+		const scrolled = component.replace(
+			"if (rect.bottom <= 0 || rect.top >= vh) { setOpen(false); setHoverKind(null); return; }",
+			"setOpen(false); setHoverKind(null);",
+		);
+		ok("反向自测：恢复「滚动即关」后「出视口才关」断言变红",
+			!scrolled.includes("rect.bottom <= 0 || rect.top >= vh"));
+	}
 	// 反向自测：把「离开即关」塞回去，上面两条必须变红。
 	const regressed = component.replace(
 		"onMouseLeave: () => { pointerInside.current = false; scheduleCollapse(); }",

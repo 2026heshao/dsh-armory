@@ -53,7 +53,7 @@ function sliceBetween(source, startNeedle, endNeedle, label) {
   let build = null;
   try {
     build = new Function(
-      "installedConnectorKeys", "accountAuthIds", "mcpServerRows", "h", "Badge", "t", "useMemo",
+      "installedConnectorKeys", "accountAuthIds", "mcpServerRows", "connectorConfigGone", "h", "Badge", "t", "useMemo",
       `${slice}\n return { connectorServerRows, connectorHealth, connectorBadge };`,
     );
   } catch (error) {
@@ -68,8 +68,16 @@ function sliceBetween(source, startNeedle, endNeedle, label) {
       }
       return out;
     };
+    // issue #34 的判定（账本有 + 本机 serverNames 全缺席）单独在下方用源码切片测；
+    // 这里只喂一个等价桩，专注验证徽标在这两种取值下的接线。
+    const goneStub = (rows) => (candidate) => {
+      const names = Array.isArray(candidate?.serverNames) ? candidate.serverNames : [];
+      if (!names.length) return false;
+      const live = new Set(rows.map((r) => r.serverName));
+      return names.every((name) => !live.has(name));
+    };
     const make = (installed, accountAuth, rows) => build(
-      new Set(installed), new Set(accountAuth), rows, fakeH, "Badge", fakeT, (fn) => fn(),
+      new Set(installed), new Set(accountAuth), rows, goneStub(rows), fakeH, "Badge", fakeT, (fn) => fn(),
     );
     const item = (extra = {}) => ({ id: "ima", name: "ima", serverNames: ["ima"], installable: true, ...extra });
     const badgeText = (badge) => (badge && badge.children && badge.children.length ? String(badge.children[0]) : "");
@@ -112,12 +120,18 @@ function sliceBetween(source, startNeedle, endNeedle, label) {
       /connectorHealth\(item\) === 'auth' \|\| connectorHealth\(item\) === 'failed'/.test(clientSource));
 
     // 反例守卫：连接器装在别的 profile / 别的会话里时 list() 里没有同名行——
-    // 这时只能显示「已安装」，绝不能拿「没搜到」冒充「没连上」。
+    // 健康度只能 unknown，绝不能拿「没搜到」冒充「没连上」。安装态见下方 #34 两态。
     const elsewhere = make(["ima"], [], [row("some-other-server", "connected")]);
     ok("健康度：无同名 server 行 → unknown（不冒充失败）", elsewhere.connectorHealth(item()) === "unknown");
-    ok("徽标：无同名行 → 仍是「已安装」，不是「未连接」",
-      badgeText(elsewhere.connectorBadge(item())) === "已安装"
-      && elsewhere.connectorBadge(item()).props.cls !== "s-err");
+    // #34 契约变更（2026-11-30）：账本有记录、目录给了 serverNames、本机却一条都没有 →
+    // 黄标「已安装 · 本机配置已移除」，而不是继续亮绿灯。健康度仍是 unknown，不冒充「没连上」。
+    ok("徽标：账本有但本机配置已移除 → 黄标（不再亮绿灯）",
+      badgeText(elsewhere.connectorBadge(item())) === "已安装 · 本机配置已移除"
+      && elsewhere.connectorBadge(item()).props.cls === "s-warn");
+    // 目录没给 serverNames（旧快照 / 老目录）时无法判定归属：维持「已安装」，宁可不动也不误报。
+    const noServerNames = make(["legacy-connector"], [], [row("some-other-server", "connected")]);
+    ok("徽标：serverNames 缺失 → 维持「已安装」（不误判为已移除）",
+      badgeText(noServerNames.connectorBadge({ id: "legacy-connector", name: "legacy-connector", installable: true })) === "已安装");
     ok("健康度：serverNames 缺失 → unknown",
       make(["ima"], [], []).connectorHealth({ id: "ima", name: "ima" }) === "unknown");
 

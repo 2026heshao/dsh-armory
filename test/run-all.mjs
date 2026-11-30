@@ -36,6 +36,10 @@ const SUITES = [
   // loader 条目，旧数据源让面板恒空、工具账本把它们记成内置工具。钉只读投影、状态映射、
   // 工具归属与写动作报错，含反向自测；全程替身 ctx，不读真实 profile。
   { name: "mcp-manager-servers（官方 mcp-manager 托管服务器的只读投影）", file: "mcp-manager-servers.mjs" },
+  // issue #33：DSH 0.2.3-alpha.3 移除 ctx.tools.schemas()，只留 getAll(scope?)。旧写法让
+  // toolInventory 抛错 → list/status/tools 三个 RPC 一起挂 → MCP 面板整体空白。钉双宿主
+  // 读取、作用域语义（新宿主必须用上下文，不能传标签对象）与「读不到不连坐」。
+  { name: "tool-view（新旧宿主工具视图：schemas / getAll 双支持）", file: "tool-view.mjs" },
   // 服务键冲突（issue #18）：DSH 0.2.2-rc.2 起官方 mcp-manager 占用 cordis 服务
   // "mcpManager"，armory 继续同名注册会让其中一方整条 fiber 失败。用真 cordis 证明
   // 「服务键 armoryMcp + namespace mcpManager」可共存，并钉住三处契约与官方方法不撞名。
@@ -268,6 +272,10 @@ const SUITES = [
   // 重新授权出口、详情授权状态与刷新链路、账号授权型降级「仅展示」+ 手填令牌逃生口。
   // 零网络零写盘；安装闸检查器配「旧写法必须变红」的反向自测。
   { name: "connector-auth-health（P0：连接器真实连接态 / 安装闸 / 授权状态）", file: "connector-auth-health.mjs" },
+  // issue #34：账本只增不减，MCP 面板删掉 server 后市场卡片还亮「已安装」。钉写入侧回清
+  // （按 profile / 工作区严格匹配，不误删同名条目）与读取侧三态（配置已移除 → 黄标；
+  // serverNames 缺失 → 维持已安装，不拿「没搜到」冒充「没装」）。
+  { name: "connector-ledger-reconcile（issue #34：移除 MCP 后账本与徽标对账）", file: "connector-ledger-reconcile.mjs" },
   // ── T01 awesome 市场数据层（纯新增零网络真实依赖：mock fetch 替换 + mkdtemp 隔离）──
   // 钉 R11 过滤口径（verified∧npm 交集）、瘦身字段形状、畸形行防御、原子写、
   // 304 复用不重写、双源切换、全源失败 stale 回落与体积 ≤3MB 断言。
