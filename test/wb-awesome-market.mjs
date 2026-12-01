@@ -112,6 +112,9 @@ const SHA_B = '9876fedc9876fedc9876fedc9876fedc9876fedc';
 const pinnedUrlOf = (sha, host = 'https://cdn.jsdelivr.net') =>
   `${host}/gh/dshworks/awesome-dsh-plugins@${sha}/data/plugins.json`;
 const mirrorPinnedUrlOf = (sha) => pinnedUrlOf(sha, 'https://fastly.jsdelivr.net');
+// 第三源（GitHub raw 兜底）锚点：2026-12 jsDelivr 对 >20MB 的单文件回 403 后的唯一可用源。
+const RAW_URL = 'https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/main/data/plugins.json';
+const rawPinnedUrlOf = (sha) => `https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/${sha}/data/plugins.json`;
 
 // 第二社区源（awesome-dsh-plugin.com 聚合目录，npm 包 dsh-plugin-catalog）锚点：
 // registry 元数据端点与 jsDelivr @<版本> 不可变地址，与 lib 推导一致。
@@ -724,6 +727,77 @@ async function seedCache(root, metaOverrides = {}) {
     );
     const metaOnDisk = JSON.parse(await readFile(join(root, 'awesome-market', 'meta.json'), 'utf8'));
     ok('pinned 全挂回落 @main：未重拉数据，resolvedSha 原样保留', metaOnDisk.resolvedSha === SHA_A);
+  } finally {
+    restore();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// ── 13b. jsDelivr 20MB 上限 403 → GitHub raw 源接管（线上真实故障回归）────────
+// 线上现象：上游 data/plugins.json 涨到 ~23MB，cdn 与 fastly 对 @main 与 @<sha> 一律
+// 回 403 + 纯文本「File size exceeded the configured limit of 20 MB.」；旧两源实现
+// 下整条链全挂、面板报「全部 awesome 源拉取失败」。新实现须由 raw 源接管，且 meta
+// 记录的 source 必须是 raw 的不可变地址。
+/** 非 2xx 文本响应替身（jsDelivr 超限 403 的真实形态）。 */
+function textResponse(text, status) {
+  return {
+    ok: false,
+    status,
+    headers: { get: () => null },
+    arrayBuffer: async () => Buffer.from(text, 'utf8'),
+    body: { cancel: () => {} },
+  };
+}
+const SIZE_LIMIT_BODY = 'File size exceeded the configured limit of 20 MB.';
+{
+  const root = await freshRoot();
+  const restore = mockFetch(async (url) => {
+    if (url === API_URL) return jsonResponse({ sha: SHA_A }, '"sha-api"');
+    if (String(url).includes('jsdelivr.net')) return textResponse(SIZE_LIMIT_BODY, 403);
+    if (url !== rawPinnedUrlOf(SHA_A)) throw new Error('unexpected url ' + url);
+    return jsonResponse({ updated: '2026-12-01', plugins: [rawEntry({ name: 'raw-live' })] }, '"etag-raw"');
+  });
+  try {
+    const result = await wbAwesomeCatalog({ rootDir: root, refresh: true });
+    ok(
+      'jsDelivr 403 超限：raw 源接管并回传数据（network）',
+      result.ok === true && result.loadedFrom === 'network' && result.plugins[0].name === 'raw-live',
+      result.ok ? '' : result.error,
+    );
+    const metaOnDisk = JSON.parse(await readFile(join(root, 'awesome-market', 'meta.json'), 'utf8'));
+    ok(
+      'jsDelivr 403 超限：meta.source 指向 raw 的 @<sha> 不可变地址 + resolvedSha 落盘',
+      metaOnDisk.source === rawPinnedUrlOf(SHA_A) && metaOnDisk.resolvedSha === SHA_A,
+      JSON.stringify(metaOnDisk.source),
+    );
+  } finally {
+    restore();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// ── 13c. API 挂 + jsDelivr 403 → @main 链的 raw 源兜底（不依赖 SHA 解析）──────────
+{
+  const root = await freshRoot();
+  const restore = mockFetch(async (url) => {
+    if (url === API_URL) throw new Error('github api unreachable');
+    if (String(url).includes('jsdelivr.net')) return textResponse(SIZE_LIMIT_BODY, 403);
+    if (url !== RAW_URL) throw new Error('unexpected url ' + url);
+    return jsonResponse({ updated: '2026-12-01', plugins: [rawEntry({ name: 'raw-main' })] }, '"etag-raw-main"');
+  });
+  try {
+    const result = await wbAwesomeCatalog({ rootDir: root, refresh: true });
+    ok(
+      'API 挂 + jsDelivr 403：@main 链由 raw 源兜底（network）',
+      result.ok === true && result.loadedFrom === 'network' && result.plugins[0].name === 'raw-main',
+      result.ok ? '' : result.error,
+    );
+    const metaOnDisk = JSON.parse(await readFile(join(root, 'awesome-market', 'meta.json'), 'utf8'));
+    ok(
+      'API 挂 + jsDelivr 403：meta.source 指向 raw @main 地址（无 resolvedSha）',
+      metaOnDisk.source === RAW_URL && !metaOnDisk.resolvedSha,
+      JSON.stringify(metaOnDisk.source),
+    );
   } finally {
     restore();
     await rm(root, { recursive: true, force: true });
