@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
 import { parseDocument, stringify } from "yaml";
-import { readExpertPresets, writeExpertPreset } from "../lib/expert-market.js";
+import { migrateExpertPresets, readExpertPresets, writeExpertPreset } from "../lib/expert-market.js";
 
 const CONTROL = "@deepseek-ai/dsh-tool-subagent-control";
 const REMOVED = `${CONTROL}/list-agents`;
@@ -32,6 +32,16 @@ const validControl = (row) => {
   const plugins = walk(row.config.plugins);
   return plugins.filter((item) => item.name === CONTROL && !item.disabled).length === 1
     && !plugins.some((item) => item.name === REMOVED || item.id === "tool-subagent-list-agents");
+};
+// runtime ≥0.2.2 的 system prompt 只注册 provider/model 两个提示词变量；出现别的
+// `{{…}}` 会在组装该段时抛 unknown prompt variable，整轮对话直接失败。
+// issue #35：persona 曾把 `Your working directory is {{cwd}}.` 硬编码进 suffix。
+const PROMPT_VAR = /\{\{([^{}]*)\}\}/g;
+const REGISTERED_VARS = new Set(["provider", "model"]);
+const unknownVars = (row) => {
+  const persona = walk(row.config.plugins).find((item) => item.id === "persona");
+  const text = `${persona?.config?.prefix ?? ""}\n${persona?.config?.suffix ?? ""}`;
+  return [...text.matchAll(PROMPT_VAR)].map((match) => match[1]).filter((name) => !REGISTERED_VARS.has(name));
 };
 const resolutionErrors = (row, resolve, onlyControl = false) => {
   const names = [...new Set(walk(row.config.plugins).map((item) => item.name))]
@@ -66,6 +76,7 @@ const cases = [
 for (const [label, result, expected] of cases) {
   const row = presetRows(result.content).find((item) => item.id === current.id);
   ok(`${label}：只保留一个控制主入口，不再写失效子入口`, validControl(row));
+  ok(`${label}：persona 不含未注册的提示词变量（{{cwd}} 会崩整轮）`, unknownVars(row).length === 0, JSON.stringify(unknownVars(row)));
   ok(`${label}：行 id 与预设 id 不变`, row.id === current.id && row.config.id === current.config.id);
   ok(`${label}：人设完整保留`, readExpertPresets(result.content).find((item) => item.plugin === spec.plugin)?.personaText === expected.personaText);
   ok(`${label}：无关顶层配置未变`, isDeepStrictEqual(parse(result.content)[0], base[0]));
@@ -78,6 +89,28 @@ ok("更新不改另一位专家（不能偷偷全局迁移）", isDeepStrictEqua
 ok("重复更新幂等", repeated.content === updated.content);
 ok("裸条目迁移进入 insert，而非顶层裸条目", parse(legacy.content).some((row) => row.insert?.some((entry) => entry.id === current.id)));
 ok("反向自测：把旧入口注回，结构护栏必须失败", !validControl(old));
+const cwdRegressed = structuredClone(current);
+cwdRegressed.config.plugins.find((row) => row.id === "persona").config.suffix = "Your working directory is {{cwd}}.";
+ok("反向自测：把 {{cwd}} 注回 persona suffix，变量护栏必须失败", unknownVars(cwdRegressed).join() === "cwd");
+
+// 存量修复（issue #35）：升级后老用户不必重新召唤也要修好。
+const brokenRow = structuredClone(current);
+brokenRow.config.plugins.find((row) => row.id === "persona").config.suffix = "Your working directory is {{cwd}}.";
+const cleanRow = structuredClone(current);
+cleanRow.id = "preset-wbexpert-clean-one";
+cleanRow.config.id = "wbexpert-clean-one";
+const dirtyPatch = stringify([...base, { insert: [brokenRow] }, { insert: [cleanRow] }]);
+const migrated = migrateExpertPresets(dirtyPatch);
+const migratedRow = presetRows(migrated.content).find((row) => row.id === brokenRow.id);
+const migratedPersona = migratedRow.config.plugins.find((row) => row.id === "persona");
+ok("存量修复：只命中带 suffix 的那条预设", migrated.changed && migrated.presetIds.length === 1 && migrated.presetIds[0] === brokenRow.id, JSON.stringify(migrated.presetIds));
+ok("存量修复：suffix 删除、人设 prefix 原样保留", migratedPersona.config.suffix === undefined && migratedPersona.config.prefix === spec.personaText);
+ok("存量修复：另一条干净预设逐字节不变", isDeepStrictEqual(presetRows(migrated.content).find((row) => row.id === cleanRow.id), cleanRow));
+ok("存量修复：无关顶层配置未变", isDeepStrictEqual(parse(migrated.content)[0], base[0]));
+ok("存量修复：幂等（第二次不写盘）", migrateExpertPresets(migrated.content).changed === false && migrateExpertPresets(migrated.content).content === null);
+const bareBroken = stringify([...base, brokenRow]);
+ok("存量修复：旧裸条目格式同样能修", migrateExpertPresets(bareBroken).changed === true && !migrateExpertPresets(bareBroken).content.includes("cwd"));
+ok("存量修复后变量护栏通过", unknownVars(migratedRow).length === 0, JSON.stringify(unknownVars(migratedRow)));
 
 const dir = await mkdtemp(join(tmpdir(), "dsh-expert-entry-"));
 try {
