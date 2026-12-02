@@ -114,7 +114,8 @@ const pinnedUrlOf = (sha, host = 'https://cdn.jsdelivr.net') =>
 const mirrorPinnedUrlOf = (sha) => pinnedUrlOf(sha, 'https://fastly.jsdelivr.net');
 // 第三源（GitHub raw 兜底）锚点：2026-12 jsDelivr 对 >20MB 的单文件回 403 后的唯一可用源。
 const RAW_URL = 'https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/main/data/plugins.json';
-const rawPinnedUrlOf = (sha) => `https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/${sha}/data/plugins.json`;
+const rawPinnedUrlOf = (sha) =>
+  `https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/${sha}/data/plugins.json`;
 
 // 第二社区源（awesome-dsh-plugin.com 聚合目录，npm 包 dsh-plugin-catalog）锚点：
 // registry 元数据端点与 jsDelivr @<版本> 不可变地址，与 lib 推导一致。
@@ -591,7 +592,8 @@ async function seedCache(root, metaOverrides = {}) {
 // ── 9. slim.json 体积验收：合成满载目录 < SLIM_MAX_BYTES ─────────────────────
 {
   // 模拟真实量级（约 6 千条 verified∧npm 条目，字段长度贴近真实目录分布，
-  // 全量瘦身后约 1.5-2MB），断言瘦身 JSON 文本字节数 < 3MB 上限常量。
+  // 全量瘦身后约 2.1MB），断言瘦身 JSON 文本字节数 < 6MB 上限常量。
+  // 注：真实目录已 13k 条、slim 5.28MB，本用例只钉「单位条目体积不失控」，不钉总量。
   const bigCatalog = [];
   for (let i = 0; i < 6000; i += 1) {
     bigCatalog.push(
@@ -607,8 +609,8 @@ async function seedCache(root, metaOverrides = {}) {
   const slim = slimEntries(bigCatalog);
   const bytes = Buffer.byteLength(JSON.stringify(slim), 'utf8');
   ok(
-    '体积验收：6000 条满载瘦身产物 < 3MB 上限',
-    bytes < SLIM_MAX_BYTES && SLIM_MAX_BYTES === 3 * 1024 * 1024,
+    '体积验收：6000 条满载瘦身产物 < 6MB 上限',
+    bytes < SLIM_MAX_BYTES && SLIM_MAX_BYTES === 6 * 1024 * 1024,
     `${bytes} bytes`,
   );
 }
@@ -745,6 +747,20 @@ function textResponse(text, status) {
     status,
     headers: { get: () => null },
     arrayBuffer: async () => Buffer.from(text, 'utf8'),
+    text: async () => text, // 403 正文要进错误信息（errorSnippetOf）
+    body: { cancel: () => {} },
+  };
+}
+
+/** 声明体积超上限的 200 响应替身（触发 readPayloadOf 的 fail-fast 校验）。 */
+function oversizeResponse() {
+  return {
+    ok: true,
+    status: 200,
+    headers: {
+      get: (name) => (String(name).toLowerCase() === 'content-length' ? String(65 * 1024 * 1024) : null),
+    },
+    arrayBuffer: async () => Buffer.from('{"plugins":[]}', 'utf8'),
     body: { cancel: () => {} },
   };
 }
@@ -797,6 +813,47 @@ const SIZE_LIMIT_BODY = 'File size exceeded the configured limit of 20 MB.';
       'API 挂 + jsDelivr 403：meta.source 指向 raw @main 地址（无 resolvedSha）',
       metaOnDisk.source === RAW_URL && !metaOnDisk.resolvedSha,
       JSON.stringify(metaOnDisk.source),
+    );
+  } finally {
+    restore();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// ── 13d. 三源全 403 → 错误信息带着 403 正文，不再只记「HTTP 403」──────────────
+// 线上那次排查绕了远路：只记状态码，被人误判成限流/鉴权，实际正文早就写着根因。
+{
+  const root = await freshRoot();
+  const restore = mockFetch(async (url) => {
+    if (url === API_URL) throw new Error('github api unreachable');
+    return textResponse(SIZE_LIMIT_BODY, 403); // jsDelivr 与 raw 都 403
+  });
+  try {
+    const result = await wbAwesomeCatalog({ rootDir: root, refresh: true });
+    ok(
+      '全源 403：错误信息含 403 正文片段（根因可直接读出）',
+      result.ok === false && String(result.error).includes(SIZE_LIMIT_BODY),
+      result.ok ? '' : result.error,
+    );
+  } finally {
+    restore();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// ── 13e. 响应体超上限 → fail-fast，不把巨型响应喂给 JSON.parse ────────────────
+{
+  const root = await freshRoot();
+  const restore = mockFetch(async (url) => {
+    if (url === API_URL) throw new Error('github api unreachable');
+    return oversizeResponse();
+  });
+  try {
+    const result = await wbAwesomeCatalog({ rootDir: root, refresh: true });
+    ok(
+      '响应体超 64MB：整链 fail-fast 并报「响应体过大」',
+      result.ok === false && String(result.error).includes('响应体过大'),
+      result.ok ? '' : result.error,
     );
   } finally {
     restore();
