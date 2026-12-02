@@ -116,6 +116,11 @@ const mirrorPinnedUrlOf = (sha) => pinnedUrlOf(sha, 'https://fastly.jsdelivr.net
 const RAW_URL = 'https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/main/data/plugins.json';
 const rawPinnedUrlOf = (sha) =>
   `https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/${sha}/data/plugins.json`;
+// 第四源（境内可达的 raw 中继）：raw 直连在境内常被 TCP 重置，中继是最后的腿。
+const PROXY_URL =
+  'https://gh-proxy.com/https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/main/data/plugins.json';
+const proxyPinnedUrlOf = (sha) =>
+  `https://gh-proxy.com/https://raw.githubusercontent.com/dshworks/awesome-dsh-plugins/${sha}/data/plugins.json`;
 
 // 第二社区源（awesome-dsh-plugin.com 聚合目录，npm 包 dsh-plugin-catalog）锚点：
 // registry 元数据端点与 jsDelivr @<版本> 不可变地址，与 lib 推导一致。
@@ -854,6 +859,66 @@ const SIZE_LIMIT_BODY = 'File size exceeded the configured limit of 20 MB.';
       '响应体超 64MB：整链 fail-fast 并报「响应体过大」',
       result.ok === false && String(result.error).includes('响应体过大'),
       result.ok ? '' : result.error,
+    );
+  } finally {
+    restore();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// ── 13f. raw 直连不通（境内常态）+ jsDelivr 403 → 中继源接管 ──────────────────
+// 本机 node fetch 实测：raw.githubusercontent 的 185.199.x 一律 CONNECT_TIMEOUT，
+// 所以「加 raw 兜底」在国内网络下等于没加；中继源是真正能拿到数据的那条腿。
+{
+  const root = await freshRoot();
+  const restore = mockFetch(async (url) => {
+    if (url === API_URL) return jsonResponse({ sha: SHA_A }, '"sha-api"');
+    if (String(url).includes('jsdelivr.net')) return textResponse(SIZE_LIMIT_BODY, 403);
+    if (String(url).startsWith('https://raw.githubusercontent.com/')) throw new Error('connect timeout');
+    if (url !== proxyPinnedUrlOf(SHA_A)) throw new Error('unexpected url ' + url);
+    return jsonResponse({ updated: '2026-12-01', plugins: [rawEntry({ name: 'proxy-live' })] }, '"etag-proxy"');
+  });
+  try {
+    const result = await wbAwesomeCatalog({ rootDir: root, refresh: true });
+    ok(
+      'raw 直连挂 + jsDelivr 403：中继源接管并回传数据（network）',
+      result.ok === true && result.loadedFrom === 'network' && result.plugins[0].name === 'proxy-live',
+      result.ok ? '' : result.error,
+    );
+    const metaOnDisk = JSON.parse(await readFile(join(root, 'awesome-market', 'meta.json'), 'utf8'));
+    ok(
+      'raw 直连挂：meta.source 指向中继的 @<sha> 地址（SHA 口径不因换源而变）',
+      metaOnDisk.source === proxyPinnedUrlOf(SHA_A) && metaOnDisk.resolvedSha === SHA_A,
+      JSON.stringify(metaOnDisk.source),
+    );
+  } finally {
+    restore();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// ── 13g. API 挂 + raw 直连挂 → @main 链由中继兜底（不依赖 SHA 解析）────────────
+{
+  const root = await freshRoot();
+  const restore = mockFetch(async (url) => {
+    if (url === API_URL) throw new Error('github api unreachable');
+    if (String(url).includes('jsdelivr.net')) return textResponse(SIZE_LIMIT_BODY, 403);
+    if (String(url).startsWith('https://raw.githubusercontent.com/')) throw new Error('connect timeout');
+    if (url !== PROXY_URL) throw new Error('unexpected url ' + url);
+    return jsonResponse({ updated: '2026-12-01', plugins: [rawEntry({ name: 'proxy-main' })] }, '"etag-proxy-main"');
+  });
+  try {
+    const result = await wbAwesomeCatalog({ rootDir: root, refresh: true });
+    ok(
+      'API 挂 + raw 直连挂：@main 链由中继兜底（network）',
+      result.ok === true && result.loadedFrom === 'network' && result.plugins[0].name === 'proxy-main',
+      result.ok ? '' : result.error,
+    );
+    const metaOnDisk = JSON.parse(await readFile(join(root, 'awesome-market', 'meta.json'), 'utf8'));
+    ok(
+      'API 挂 + raw 直连挂：meta.source 指向中继 @main 地址（无 resolvedSha）',
+      metaOnDisk.source === PROXY_URL && !metaOnDisk.resolvedSha,
+      JSON.stringify(metaOnDisk.source),
     );
   } finally {
     restore();
