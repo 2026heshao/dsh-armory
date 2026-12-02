@@ -3263,5 +3263,28 @@
         "sha256": "7122ADE99F6DB6920EDC8F753601B0ADC7352C93A1C42FD9137D37AB3D8DA938"
       }
     ]
+  },
+  {
+    "deployedAt": "2026-12-02T04:35:56.785Z",
+    "source": "D:/桌面/AI Port/DSH plugins/dsh-armory/lib",
+    "target": "C:////Users////LENOVO////.dsh////profiles////desktop////node_modules////dsh-armory////lib",
+    "mode": "manual-copy (.deploy-apply.mjs)",
+    "files": [
+      {
+        "name": "wb-awesome-market.js",
+        "kind": "更新",
+        "sha256": "6C9D46A54B98E1E5D4A53FF051B7278E8FC002DF25C5FCB5705B15764A982BD8"
+      },
+      {
+        "name": "whats-new-en.js",
+        "kind": "更新",
+        "sha256": "898C2CAE6A1D430DA2F89C7B6AFBDDBC7E123FACA29E382F2D1552A506D13E27"
+      },
+      {
+        "name": "whats-new.js",
+        "kind": "更新",
+        "sha256": "C39C83909001179C2B4328D60E3ED7A0547057ADB8AB84E4465887E4952FC41A"
+      }
+    ]
   }
 ]
