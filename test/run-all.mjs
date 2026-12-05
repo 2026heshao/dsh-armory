@@ -226,6 +226,11 @@ const SUITES = [
   // 项目隔离：宿主白名单、installed 行带 scope、客户端作用域标签（与看板共用 hash 键
   // skillws）与作用域感知的已装键。fetch 替身真跑安装/卸载/扫描全链路，mkdtemp 隔离。
   { name: "skill-install-scope（市场安装作用域：项目隔离 / 白名单 / 已装键带 scope）", file: "skill-install-scope.mjs" },
+  // issue #38：单文件 >1MB 的技能装不上——`/file` 是预览口（硬上限 1MB），我们当分发口用了。
+  // 改走 `/download` 整包；钉住 ZIP 原始大小写（写成 skill.md 就是哑包）、清单白名单、
+  // 缺文件即失败、非 2xx 带正文、逐文件回落前的 1MB 预检。替身 fetch 跑三段编排（零网络）
+  // + 真装目标技能（断网 SKIP）。
+  { name: "skill-install-zip（技能整包安装：>1MB 文件 / 大包回落 / 哑包回归）", file: "skill-install-zip.mjs" },
   // ── T02 连接器元数据投影 ─────────────────────────────────────────────────
   // 纯解析层守护：零网络、零真实 ~/.dsh。钉 R1 注入规则标注 / R2 visible_in 标签筛选 /
   // R3 examples 优先。（T03 的 CodeBuddy 插件市场已于 2026-10-24 整体移除，对应套件一并下线。）
