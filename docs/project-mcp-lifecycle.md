@@ -62,3 +62,4 @@ MCP server 是有状态的（HTTP 有 `Mcp-Session-Id`，stdio 是单进程双�
 | 终态连接按需重建、重建后真的可调用 | 同上（真宿主） |
 | 项目行文案区分两个事实 | **缺口**：`wsSub` 仍在 `lib/client.js:4118`，但 `test/client-behavior.test.mjs` 已不在仓库，没有用例调用它 |
 | README 承诺与面板实现一致 | 配图：`test/readme-images.mjs`；宣传数字：`test/audit-market-claims.mjs`（**未登记进 run-all，需手动跑**）。原 `test/package-contract.test.mjs` 已不在仓库 |
+| 输入栏菜单的 MCP 计数/屏蔽标注与面板同口径（issue #39） | `test/client-guards.mjs` 段 M（含反向自测）；数据源是 `getWorkspaceView.exclude`，与面板同一真相源 |

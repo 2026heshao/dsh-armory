@@ -247,5 +247,26 @@ ok("Low 反向：改回真值守卫后断言必须判红",
     && !/call\('wbOAuthOpen', \{ url: authDialog\.authorizeUrl \}\)\s*\n\s*\.then\(\(openRes\) => setAuthDialog/.test(legacyButton));
 }
 
+// ═══ M issue #39：快速菜单的 MCP 屏蔽口径必须与面板一致 ═══════════════════════
+// 现象：面板说「2/6 对本项目可见」，输入栏菜单说「MCP 6」并列出全部 6 个；点被屏蔽的
+// 那个只会插入一段点名 mcp__server__* 的提示词，而该项目会话里这些工具已被
+// applyWorkspaceRestrict deny 掉——模型看不到、用户也收不到报错。这里钉住三件事：
+// 数据取到 exclude、计数改「可见/总数」、被屏蔽行不可点。
+const hiddenGlobal = between(client, "const projectQuickHiddenGlobal = (view) =>", "const projectQuickCount =", "projectQuickHiddenGlobal");
+ok("M 屏蔽清单取自 getWorkspaceView.exclude", /view\?\.exclude/.test(hiddenGlobal));
+ok("M 屏蔽清单写进 project 状态", /hidden: viewOk \? projectQuickHiddenGlobal\(viewRes\) : \[\]/.test(client));
+const countBranch = between(client, "const kindCount = isProject", "// 项目段的两组渲染", "kindCount");
+ok("M MCP 计数在有屏蔽时报「可见/总数」",
+  /mcpBlockedCount > 0/.test(countBranch) && /skillRows\.length - mcpBlockedCount\) \+ '\/' \+ skillRows\.length/.test(countBranch));
+ok("M 被屏蔽行不可点（aria-disabled + 提前 return）",
+  /'aria-disabled': blocked \|\| undefined/.test(client) && /if \(blocked\) return;/.test(client));
+ok("M 被屏蔽行有可见标注", /dsh-mcp-quick-item-badge blocked/.test(client));
+// 反向自测：把计数退回旧写法（只报总数），上面那条必须变红。
+const legacyCount = client.replace(
+  /: \(mcpBlockedCount > 0 \? \(skillRows\.length - mcpBlockedCount\) \+ '\/' \+ skillRows\.length : \(skillRows\.length \|\| null\)\);/,
+  ": (skillRows.length || null);",
+);
+ok("M 反向：退回旧计数写法会被抓住", legacyCount !== client && !/mcpBlockedCount > 0/.test(legacyCount));
+
 console.log(`\n${failed === 0 ? "CLIENT-GUARDS PASS" : `CLIENT-GUARDS FAIL（${failed} 项）`}`);
 process.exitCode = failed === 0 ? 0 : 1;
