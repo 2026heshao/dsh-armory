@@ -131,7 +131,8 @@ ok("项目 MCP 走 getWorkspaceView({ wsPath: cwd })", menuSource.includes("call
 ok("项目子菜单渲染技能组与 MCP 组", menuSource.includes("key: 'project-skills-group'") && menuSource.includes("key: 'project-mcp-group'"));
 ok("两段都有内容才画分割线", menuSource.includes("skillRows.length && mcpRows.length ? h('div', { key: 'project-sep'"));
 ok("项目分支不渲染管理入口", menuSource.includes("isProject ? null : h('button', {"));
-ok("项目分支不渲染套件管理", menuSource.includes("isProject || kind.key !== 'skill'"));
+ok("套件管理入口在套件三级面板内（列表下方、分隔线之后）", menuSource.includes("ref: suitePanelRef")
+  && /dsh-mcp-quick-sep[\s\S]{0,800}?t\('管理套件…'\)/.test(menuSource));
 ok("项目空态有独立文案入口", menuSource.includes("isProject ? projectEmptyNote() : t('暂无可选项')"));
 
 // ── 6. 真实渲染冒烟：挂载阶段不得抛错（TDZ / 依赖数组）──────────────────────

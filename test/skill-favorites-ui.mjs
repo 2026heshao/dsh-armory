@@ -318,7 +318,9 @@ section('5c. 右键收藏接线（issue #13：只做右键，不做中键）');
   ok('全局技能行绑定右键', source.includes("...(kind.key === 'skill' ? quickFavoriteProps(item) : null)"));
   ok('本项目技能行绑定右键', source.includes("...(kind === 'skill' ? quickFavoriteProps(item) : null)"));
   ok('收藏三级行右键取消收藏', source.includes('...quickFavoriteProps(row)'));
-  ok('套件行没有绑定收藏手势', /className: 'dsh-mcp-quick-item suite'[\s\S]{0,260}?pickSuite\(suite\)/.test(source));
+  ok('套件三级入口没有绑定收藏手势（与收藏平级但语义不同）',
+    /ref: suitePanelRef,[\s\S]{0,1500}?pickSuite\(suite\)/.test(source)
+    && !/className: 'dsh-mcp-quick-item suite'/.test(source));
 
   ok(
     '写收藏走 wbSkillFavoriteSet 并带 name/favorite/description',
@@ -350,7 +352,7 @@ section('5c. 右键收藏接线（issue #13：只做右键，不做中键）');
   );
 }
 
-section('5b. 尺寸账：216 / 196 / 26 / 28 / 168 / 20×2 = 280');
+section('5b. 尺寸账：216 / 196 / 26 / 28 / 168 / 26×2，间距 4，外高 304');
 {
   const ruleOf = (selector) => {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -368,17 +370,17 @@ section('5b. 尺寸账：216 / 196 / 26 / 28 / 168 / 20×2 = 280');
   const manage = ruleOf('.dsh-mcp-quick-manage');
   const sub3 = ruleOf('.dsh-mcp-quick-sub3');
   ok(
-    '二级宽 216 + border-box + max-height 280/56vh',
-    px(sub, 'width') === 216 && sub.includes('box-sizing:border-box') && sub.includes('max-height:min(280px,56vh)'),
+    '二级宽 216 + border-box + max-height 304/56vh',
+    px(sub, 'width') === 216 && sub.includes('box-sizing:border-box') && sub.includes('max-height:min(304px,56vh)'),
   );
-  ok('搜索 26 + 下间距 2', px(search, 'height') === 26 && px(search, 'margin-bottom') === 2);
-  ok('收藏行 28 + 下间距 2', px(fav, 'height') === 28 && px(fav, 'margin-bottom') === 2);
+  ok('搜索 26 + 下间距 4', px(search, 'height') === 26 && px(search, 'margin-bottom') === 4);
+  ok('收藏行 28 + 下间距 4', px(fav, 'height') === 28 && px(fav, 'margin-bottom') === 4);
   ok('列表视口 168', px(list, 'max-height') === 168);
-  ok('管理按钮 20 + 上间距 2', px(manage, 'height') === 20 && px(manage, 'margin-top') === 2);
-  const content = 26 + 2 + 28 + 2 + 168 + 2 + 20 + 20;
+  ok('管理按钮 26 + 上间距 4', px(manage, 'height') === 26 && px(manage, 'margin-top') === 4);
+  const content = 26 + 4 + 28 + 4 + 168 + (4 + 26) * 2;
   const outer = content + px(sub, 'padding') * 2 + 1 * 2;
-  ok('内容账 268', content === 268, `content=${content}`);
-  ok('外高 = 268 + padding 10 + 边框 2 = 280', outer === 280, `outer=${outer}`);
+  ok('内容账 290', content === 290, `content=${content}`);
+  ok('外高 = 290 + padding 12 + 边框 2 = 304', outer === 304, `outer=${outer}`);
   ok('三级 196 宽', px(sub3, 'width') === 196);
   ok('三级列表 168', source.includes('.dsh-mcp-quick-sub3 .dsh-mcp-quick-list{max-height:168px}'));
   ok(

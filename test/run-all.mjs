@@ -184,6 +184,9 @@ const SUITES = [
   // 里套件工具层与召唤菜单插入链的**源码原文**抽进 vm 真跑（与 install-toast.mjs 同套路），
   // 顺带钉住「引用套件 = 展开成逐个 /name」与「最近使用按成员而非套件名上报」。
   { name: "suites-client（自定义套件：id 归属契约/展开引用/三级写通道降级）", file: "suites-client.mjs" },
+  // 用户自定义技能分类（lib/skill-categories.js）：互斥 assignment、id 引用语义（改名不改
+  // assignment）、删除分类回落未分类、整集合覆盖/幂等、拒绝与截断两态、悬空引用读侧清理。
+  { name: "skill-categories（自定义分类：互斥/重命名/分组/拒绝与截断两态）", file: "skill-categories.mjs" },
   // 技能收藏数据层（lib/skill-favorites.js）：name 唯一、重复收藏置顶、20 上限淘汰最旧、
   // name/description 截断、原子写与「读取永不抛错」两档。mkdtemp + rootDir 注入，零网络。
   { name: "skill-favorites（技能收藏：归一/上限/原子写/读取永不抛错）", file: "skill-favorites.mjs" },

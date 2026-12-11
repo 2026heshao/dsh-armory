@@ -70,8 +70,8 @@ ok("客户端：看板切作用域先清旧列表 + 空态给读取占位（防�
 ok("客户端：切作用域 load 防抖 + effect 重跑清定时器（连点标签不叠加宿主扫描）",
   /const debounce = setTimeout\(\(\) => load\(false\), 220\);/.test(client)
   && /return \(\) => clearTimeout\(debounce\);/.test(client));
-ok("客户端：套件 / 收藏读取与作用域解耦（只首挂读一次，不随切标签重发）",
-  /useEffect\(\(\) => \{\s*loadSuites\(\);\s*loadFavorites\(\);\s*\}, \[loadSuites, loadFavorites\]\);/.test(client));
+ok("客户端：套件 / 收藏 / 自定义分类读取与作用域解耦（只首挂读一次，不随切标签重发）",
+  /useEffect\(\(\) => \{\s*loadSuites\(\);\s*loadFavorites\(\);\s*loadCategories\(\);\s*\}, \[loadSuites, loadFavorites, loadCategories\]\);/.test(client));
 ok("客户端：skillInstallInfo 防抖 250ms + 依赖与 skills 解耦（重扫描不随连点/列表更新叠加）",
   /const debounce = setTimeout\(\(\) => \{\s*call\('skillInstallInfo', skillScopeArg\(scope\)\)/.test(client)
   && /return \(\) => \{ alive = false; clearTimeout\(debounce\); \};/.test(client)
