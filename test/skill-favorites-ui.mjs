@@ -273,16 +273,17 @@ section('5. 源码接线：看板三处星标 + 菜单搜索/收藏三级');
       source.indexOf('dsh-mcp-quick-fav-row') <
         source.indexOf("className: 'dsh-mcp-quick-list'", source.indexOf('dsh-mcp-quick-fav-row')),
   );
-  // issue #31：打开态不再挂在「指针离开 180ms」上——菜单与图标之间隔 6px，
-  // 指针在这段路上丢一次 enter，用户就再也点不到菜单项。现在离开只收二级。
+  // issue #31 两轮演进：先改「指针离开 180ms → 整块关」为「离开只收二级」；2026-12-13
+  // 用户终审永不自动收起——搜索筛选让面板缩水、鼠标出界，二级会跟着搜索框一起被收掉。
+  // 整套计时器机制（scheduleCollapse / closeTimer / cancelClose / pointerInside /
+  // searchFocused）连根移除。针用带代码后缀的形态，避免误伤注释里的历史叙述。
   ok(
-    '主菜单不再由指针离开关闭（issue #31）',
-    /const scheduleCollapse = \(\) => \{[\s\S]{0,400}?setHoverKind\(null\);/.test(source) &&
-      !/if \(searchFocused\.current\) return;/.test(source),
+    '子菜单不再随指针离开自动收起（机制连根移除）',
+    !source.includes('const scheduleCollapse') && !source.includes('cancelClose()') && !source.includes('pointerInside.current'),
   );
   ok(
-    '搜索框 onFocus 取消关闭计时',
-    /onFocus: \(\) => \{ searchFocused\.current = true; cancelClose\(\); \}/.test(source),
+    '搜索框不再有焦点状态机（onFocus/onBlur 排关闭已移除）',
+    !/onFocus: \(\) => \{ searchFocused/.test(source) && !source.includes('searchFocused.current'),
   );
   ok('搜索框失焦不再排关闭（issue #31）', !source.includes('if (!pointerInside.current) scheduleClose();'));
   ok(
