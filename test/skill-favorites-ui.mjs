@@ -320,7 +320,9 @@ section('5c. 右键收藏接线（issue #13：只做右键，不做中键）');
   ok('本项目技能行绑定右键', source.includes("...(kind === 'skill' ? quickFavoriteProps(item) : null)"));
   ok('收藏三级行右键取消收藏', source.includes('...quickFavoriteProps(row)'));
   ok('套件三级入口没有绑定收藏手势（与收藏平级但语义不同）',
-    /ref: suitePanelRef,[\s\S]{0,1500}?pickSuite\(suite\)/.test(source)
+    // 窗口 1500→2400：空清单提示（2026-12-13）给面板加了条件结构，ref → pickSuite 距离变长；
+    // 针的意图不变——pickSuite 必须接在套件面板附近。
+    /ref: suitePanelRef,[\s\S]{0,2400}?pickSuite\(suite\)/.test(source)
     && !/className: 'dsh-mcp-quick-item suite'/.test(source));
 
   ok(

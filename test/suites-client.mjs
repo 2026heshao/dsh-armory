@@ -342,6 +342,19 @@ section("6. 静态契约（结构性不变式，防「改了实现忘了改契�
 		&& !/className: 'dsh-mcp-quick-item suite'/.test(source));
 	ok("SuiteManager 里所有 hook 都在顶层（no-conditional-hooks 另有专测，这里只钉数量不为 0）",
 		(SUITE_HELPERS + source.slice(source.indexOf("const SuiteManager = ({"), source.indexOf("const skillTransportHint"))).match(/use(State|Effect|Memo|Callback|Ref)\(/g).length > 10);
+	// 套件入口恒在（用户裁决 2026-12-13）：清单为空时收藏下面的入口也保留，面板给「暂无套件」提示。
+	ok("套件入口条件只看子菜单与搜索态（不再要求套件清单非空）",
+		!source.includes("!queryText && allUsableSuites.length"));
+	ok("空清单面板有提示文案且已登记词典",
+		source.includes("t('暂无套件')")
+		&& source.includes('"暂无套件": "No suites yet"'));
+	// 反向自测：把旧「清单为空就隐藏入口」的条件注回去，上面的针必须变红（证明针不是恒真）。
+	{
+		const regressed = source.replace("const showFavorites = isGlobalSkill",
+			"const _old = isGlobalSkill && !queryText && allUsableSuites.length;\n\t\t\tconst showFavorites = isGlobalSkill");
+		ok("反向自测：注回旧入口条件后源码针变红",
+			regressed !== source && regressed.includes("!queryText && allUsableSuites.length"));
+	}
 }
 
 section("7. 类名与图标：JSX 用到的每个 class / ICONS 键都必须真实存在");
