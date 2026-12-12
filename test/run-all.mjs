@@ -77,6 +77,10 @@ const SUITES = [
   // 用上一次的清单快照当初始值消掉这次闪动；这里直测快照裁剪、结构校验、读写闭环与
   // localStorage 不可用时的安静失败，并配「不裁剪就超限」的反向自测。
   { name: "quick-menu-snapshot（召唤菜单首帧快照：裁剪 / 校验 / 读写闭环）", file: "quick-menu-snapshot.mjs" },
+  // 召唤菜单技能子菜单分级投影：与看板 catOf 同口径（assignments 优先 / 关键词回落 /
+  // removed 不作归属 / 改名生效），簇序内置→自定义→未分类垫底；降级（无数据 / 单簇 /
+  // 搜索中）回落平铺。vm 真跑纯函数 + 三处接线源码针 + 反向自测，零网络零写盘。
+  { name: "quick-menu-categories（召唤菜单技能子菜单分级投影）", file: "quick-menu-categories.mjs" },
   { name: "expert-manual（专家市场写链）", file: "run-expert-manual.mjs" },
   { name: "upgrade-plan（一键升级判据）", file: "upgrade-plan.mjs" },
   { name: "session-persona（会话级专家随时挂/换/摘）", file: "session-persona.mjs" },
