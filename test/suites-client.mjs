@@ -345,9 +345,9 @@ section("6. 静态契约（结构性不变式，防「改了实现忘了改契�
 	// 套件入口恒在（用户裁决 2026-12-13）：清单为空时收藏下面的入口也保留，面板给「暂无套件」提示。
 	ok("套件入口条件只看子菜单与搜索态（不再要求套件清单非空）",
 		!source.includes("!queryText && allUsableSuites.length"));
-	ok("空清单面板有提示文案且已登记词典",
-		source.includes("t('暂无套件')")
-		&& source.includes('"暂无套件": "No suites yet"'));
+	ok("空清单面板用统一空态风格（sub-note + 「暂无可选项」，不再自造「暂无套件」）",
+		source.includes(": h('div', { className: 'dsh-mcp-quick-sub-note' }, t('暂无可选项')),")
+		&& !source.includes("暂无套件"));
 	// 反向自测：把旧「清单为空就隐藏入口」的条件注回去，上面的针必须变红（证明针不是恒真）。
 	{
 		const regressed = source.replace("const showFavorites = isGlobalSkill",
