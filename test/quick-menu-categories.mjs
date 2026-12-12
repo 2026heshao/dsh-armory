@@ -170,19 +170,24 @@ const t3 = skillListTokens(flatRows, "", null);
 ok("quickCats 为 null → 平铺 token（与原渲染等价）", t3.length === flatRows.length && t3.every((tk) => tk.item && !tk.header));
 ok("rows 非数组 → 空 token 列表不抛", Array.isArray(skillListTokens(null, "", emptyCats)) && skillListTokens(null, "", emptyCats).length === 0);
 
-// ── 3. 源码针：接线必须存在（全局子菜单 / 数据 / 降级 / 簇头 / 本项目子菜单 / .sub 样式）──
+// ── 3. 源码针：接线必须存在（全局子菜单 / 数据 / 降级 / 簇头 / 本项目子菜单 / 组头移除）──
 const NEEDLE_JSX = "skillListTokens(shownSkillRows, queryText, quickCats)";
 const NEEDLE_FETCH = "call('listSkillCategories').catch(() => ({ ok: false }))";
 const NEEDLE_STATE = "setQuickCats(catsRes && catsRes.ok";
 const NEEDLE_HEAD = "'quick-cat-' + token.header.key";
 const NEEDLE_PROJECT = "skillListTokens(skillRows, '', quickCats)";
-const NEEDLE_SUB_CSS = ".dsh-mcp-quick-group.sub{";
 ok("JSX 接线：子菜单把 quickCats 传进 skillListTokens", source.includes(NEEDLE_JSX));
 ok("数据接线：loadRecent 并行拉 listSkillCategories 且单独兜底", source.includes(NEEDLE_FETCH));
 ok("降级接线：读不到分类时 setQuickCats(null) 回落平铺", source.includes(NEEDLE_STATE));
 ok("渲染接线：簇头带专属 key（quick-cat- 前缀）", source.includes(NEEDLE_HEAD));
 ok("本项目子菜单接线：项目技能组同样走 skillListTokens 分级", source.includes(NEEDLE_PROJECT));
-ok("本项目簇头样式：.sub 修饰类已定义且被使用", source.includes(NEEDLE_SUB_CSS) && source.includes("'dsh-mcp-quick-group sub'"));
+// 2026-12-13 用户裁决：本项目子菜单不再显示「技能」组头与图标——分类簇头已承担分区
+// 标签；簇头随之回到基础类（.sub 缩进修饰连同 CSS 规则一起删除，与全局子菜单同貌）。
+ok("本项目子菜单不再渲染「技能」组头", !source.includes("project-skills-group"));
+ok("本项目簇头与全局同级同貌（基础类，无 .sub 残留）",
+	source.includes("'project-cat-' + token.header.key")
+	&& !source.includes("'dsh-mcp-quick-group sub'")
+	&& !source.includes(".dsh-mcp-quick-group.sub{"));
 
 // ── 4. 反向自测：把接线换回旧写法，源码针必须失配（证明针不是恒真）──────────
 {
@@ -192,6 +197,13 @@ ok("本项目簇头样式：.sub 修饰类已定义且被使用", source.include
 	ok("反向自测：拉错数据源会让数据针失配", brokenFetch !== source && !brokenFetch.includes(NEEDLE_FETCH));
 	const brokenProject = source.replace(NEEDLE_PROJECT, "skillListTokens(skillRows, '', null)");
 	ok("反向自测：本项目接线不传 quickCats 会让源码针失配", brokenProject !== source && !brokenProject.includes(NEEDLE_PROJECT));
+	// 反向自测：把「技能」组头注回去，「不再渲染组头」的针必须变红。
+	const regressedHead = source.replace(
+		"              ...projectSkillChildren,",
+		"              ...projectSkillChildren,\n              skillRows.length ? h('div', { key: 'project-skills-group' }) : null,",
+	);
+	ok("反向自测：注入回「技能」组头后源码针变红",
+		!source.includes("project-skills-group") && regressedHead.includes("project-skills-group"));
 }
 
 console.log(failures ? `\nQUICK-MENU-CATEGORIES FAIL（${failures} 项未过）` : "\nQUICK-MENU-CATEGORIES ALL PASS");
