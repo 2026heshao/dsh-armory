@@ -336,10 +336,25 @@ section("6. 静态契约（结构性不变式，防「改了实现忘了改契�
 		/call\('listSkillSuites'\)\.catch\(\(\) => \(\{ ok: false \}\)\)/.test(source));
 	ok("弹窗空态判据把套件算进来（只有套件、没有技能时不能被 .empty 压掉）",
 		/const hasAny = isProject[\s\S]{0,260}?skillRows\.length > 0 \|\| suites\.length > 0\)?;/.test(source));
-	ok("分隔线只在两段都有内容时画（搜索隐藏套件组时也不画）",
-		/showSuites && shownSkillRows\.length \? h\('div', \{ className: 'dsh-mcp-quick-sep'/.test(source));
+	ok("套件已是独立三级菜单（与收藏平级），不再平铺在列表里",
+		/className: 'dsh-mcp-quick-fav' \+ \(suiteMenuOpen \? ' open' : ''\)/.test(source)
+		&& /ref: suitePanelRef,[\s\S]{0,160}?className: 'dsh-mcp-quick-sub3'/.test(source)
+		&& !/className: 'dsh-mcp-quick-item suite'/.test(source));
 	ok("SuiteManager 里所有 hook 都在顶层（no-conditional-hooks 另有专测，这里只钉数量不为 0）",
 		(SUITE_HELPERS + source.slice(source.indexOf("const SuiteManager = ({"), source.indexOf("const skillTransportHint"))).match(/use(State|Effect|Memo|Callback|Ref)\(/g).length > 10);
+	// 套件入口恒在（用户裁决 2026-12-13）：清单为空时收藏下面的入口也保留，面板给「暂无套件」提示。
+	ok("套件入口条件只看子菜单与搜索态（不再要求套件清单非空）",
+		!source.includes("!queryText && allUsableSuites.length"));
+	ok("空清单面板用统一空态风格（sub-note + 「暂无可选项」，不再自造「暂无套件」）",
+		source.includes(": h('div', { className: 'dsh-mcp-quick-sub-note' }, t('暂无可选项')),")
+		&& !source.includes("暂无套件"));
+	// 反向自测：把旧「清单为空就隐藏入口」的条件注回去，上面的针必须变红（证明针不是恒真）。
+	{
+		const regressed = source.replace("const showFavorites = isGlobalSkill",
+			"const _old = isGlobalSkill && !queryText && allUsableSuites.length;\n\t\t\tconst showFavorites = isGlobalSkill");
+		ok("反向自测：注回旧入口条件后源码针变红",
+			regressed !== source && regressed.includes("!queryText && allUsableSuites.length"));
+	}
 }
 
 section("7. 类名与图标：JSX 用到的每个 class / ICONS 键都必须真实存在");

@@ -218,13 +218,17 @@ ok("组件把期望视口坐标交给包含块换算", component.includes("const
 		&& component.includes("menuPos || QUICK_MENU_HIDDEN_STYLE"));
 	ok("主菜单自身不再是滚动容器（否则二级/三级被裁）", rule.length > 0 && !/overflow-y\s*:/.test(rule) && !/overscroll-behavior/.test(rule));
 	ok("菜单脱离 root 后仍取消「点外面关闭」", component.includes("portalHost.contains(e.target)"));
-	// issue #31 改写了「谁有权关菜单」：旧实现把打开态挂在指针离开图标 180ms 上，
-	// 指针从图标移进菜单的 6px 空隙里只要丢一次 enter，菜单就在用户点到之前自己关掉
-	// （现场：鼠标离开图标就消失、弹窗点不动）。旧断言锁的正是那条 blur 排关闭的规则，
-	// 现在反过来锁三件事：blur 不排关闭、主菜单 leave 只收二级、滚走要退场。
+	// 「谁有权关菜单」两轮改写：issue #31 把「指针离开图标 180ms → 整块关」改成「离开只收
+	// 二级」；2026-12-13 用户终审——永不自动收起：搜索筛选让面板缩水、悬在面板里的
+	// 鼠标出界，正在打字的二级子菜单会跟着搜索框一起被收掉。现在锁：整套计时器机制
+	// （scheduleCollapse / closeTimer / cancelClose / pointerInside / searchFocused）连根
+	// 移除，任何指针事件都不收二级、不关主菜单。针用带代码后缀的形态，避免误伤注释。
 	ok("搜索框失焦不再关闭菜单（issue #31）", !component.includes("if (!pointerInside.current) scheduleClose()"));
-	ok("指针离开只收二级子菜单，不关主菜单",
-		component.includes("onMouseLeave: () => { pointerInside.current = false; scheduleCollapse(); }")
+	ok("指针离开不收任何东西（2026-12-13 裁决：永不自动收起）",
+		!component.includes("const scheduleCollapse")
+		&& !component.includes("cancelClose()")
+		&& !component.includes("pointerInside.current")
+		&& !/onMouseLeave:[^\n]*setHoverKind\(null\)/.test(component)
 		&& !/onMouseLeave:[^\n]*setOpen\(false\)/.test(component));
 	ok("常驻菜单补上滚动退场", component.includes("window.addEventListener('scroll', onScroll, true)"));
 	// #31 追评回归（v2.5.15 之后）：v2.5.14 把「任意 scroll 即关」当退场条件，结果流式输出
@@ -245,14 +249,13 @@ ok("组件把期望视口坐标交给包含块换算", component.includes("const
 		ok("反向自测：恢复「滚动即关」后「出视口才关」断言变红",
 			!scrolled.includes("rect.bottom <= 0 || rect.top >= vh"));
 	}
-	// 反向自测：把「离开即关」塞回去，上面两条必须变红。
+	// 反向自测：把旧「离开 → 180ms 收二级」机制注回去，上面「永不自动收起」的针必须变红。
 	const regressed = component.replace(
-		"onMouseLeave: () => { pointerInside.current = false; scheduleCollapse(); }",
-		"onMouseLeave: () => { pointerInside.current = false; scheduleClose(); }",
+		"return h('div', { className: 'dsh-mcp-quick', ref: rootRef },",
+		"const scheduleCollapse = () => { closeTimer.current = setTimeout(() => { setHoverKind(null); }, 180); };\n\treturn h('div', { className: 'dsh-mcp-quick', ref: rootRef },",
 	);
-	ok("反向自测：恢复「离开即关」后新不变式变红",
-		regressed.includes("pointerInside.current = false; scheduleClose(); }")
-		&& !regressed.includes("pointerInside.current = false; scheduleCollapse(); }"));
+	ok("反向自测：注入回旧收起机制后「永不自动收起」断言变红",
+		!component.includes("const scheduleCollapse") && regressed.includes("const scheduleCollapse"));
 	// 反向自测：把 portal 接线去掉，第一条断言必须变红。
 	const naive = component.replace("portalize(h(", "h(");
 	ok("反向自测：去掉 portal 后接线断言变红", !naive.includes("portalize(h(")

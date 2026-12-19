@@ -132,9 +132,6 @@ async function expectThrow(name, run) {
   );
   ok("拒绝文案点名「名称」", msgNoName.includes("名称"), msgNoName);
 
-  const msgNoMembers = await expectThrow("拒绝：成员为空", () => saveSuites([{ name: "空套件", members: [] }], { rootDir: root }));
-  ok("拒绝文案带套件名", msgNoMembers.includes("空套件"), msgNoMembers);
-
   const msgDupId = await expectThrow("拒绝：非空 id 重复", () =>
     saveSuites(
       [
@@ -152,6 +149,16 @@ async function expectThrow(name, run) {
   // 任一拒绝都不得写盘：目录里连文件都不该出现。
   const entries = await readdir(root);
   ok("拒绝后零写入：目录里既无 suites.json 也无 .staging", entries.length === 0, entries.join(","));
+  await rm(root, { recursive: true, force: true });
+}
+
+// ── 5b. 空成员套件放行（技能被删光后仍可在看板里看到并删除）──────────────────
+{
+  const root = await freshRoot();
+  const emptySuite = await saveSuites([{ id: "empty", name: "空套件", members: [] }], { rootDir: root });
+  ok("放行：空成员套件可保存（供看板删除）", emptySuite.suites.length === 1 && emptySuite.suites[0].members.length === 0);
+  const back = await readSuites({ rootDir: root });
+  ok("读回：空成员套件仍在（不被读侧过滤）", back.suites.length === 1 && back.suites[0].id === "empty");
   await rm(root, { recursive: true, force: true });
 }
 
@@ -225,8 +232,11 @@ async function expectThrow(name, run) {
     }),
   );
   const { suites } = await readSuites({ rootDir: root });
-  ok("读侧：畸形与残缺条目全被过滤", suites.length === 1 && suites[0].id === "survivor", JSON.stringify(suites));
-  ok("读侧：合法条目字段完整", suites[0].members.join(",") === "a,b" && suites[0].name === "合法条目");
+  // 无 id / 无名仍过滤；空成员条目保留（看板要能显示并删除它）。
+  ok("读侧：畸形与无 id/无名条目被过滤，空成员条目保留", suites.length === 2
+    && suites.some((s) => s.id === "no-members") && suites.some((s) => s.id === "survivor"), JSON.stringify(suites));
+  const survivor = suites.find((s) => s.id === "survivor");
+  ok("读侧：合法条目字段完整", survivor.members.join(",") === "a,b" && survivor.name === "合法条目");
   await rm(root, { recursive: true, force: true });
 }
 
@@ -285,14 +295,13 @@ async function expectThrow(name, run) {
   ok("反例 A：同批两条空 id 得到两个**不同**的真 id（默认生成器未撞车）", idsA.length === 2 && idsA[0] !== idsA[1], JSON.stringify(idsA));
   ok("反例 A：默认生成器给出 suite- 前缀且非空", idsA.every((id) => typeof id === "string" && id.startsWith("suite-")));
 
-  // B：members 全非法 → normalizeMembers 折成空数组 → 必须走拒绝档而不是放行。
+  // B：members 全非法 → normalizeMembers 折成空数组 → 空套件仍可保存（非法值被丢弃，
+  // 不是拒绝整个套件）。用户可在看板里看到它并删除。
   const rootB = await freshRoot();
-  const msgB = await expectThrow("反例 B：成员全是非法值（null/空串/数字/对象）→ 抛错，不落空套件", () =>
-    saveSuites([{ id: "", name: "空壳套件", members: [null, "", 123, {}] }], { rootDir: rootB }),
-  );
-  ok("反例 B：拒绝文案点名「没有成员」（不是泛化报错）", msgB.includes("没有成员"), msgB);
+  const savedB = await saveSuites([{ id: "", name: "空壳套件", members: [null, "", 123, {}] }], { rootDir: rootB });
+  ok("反例 B：成员全非法 → 归一成空数组后放行，不抛错", savedB.suites.length === 1 && savedB.suites[0].members.length === 0);
   const dirB = await readdir(rootB);
-  ok("反例 B：拒绝后零写入（目录里既无 suites.json 也无 .staging）", dirB.length === 0, JSON.stringify(dirB));
+  ok("反例 B：正常写入 suites.json（无 .staging 残留）", dirB.length === 1 && dirB[0] === "suites.json", JSON.stringify(dirB));
 
   // C：泄漏的 local- id 会被原样收下——数据层**不审查 id 形态**，归一是 client 侧
   // suitePayloadOf 的职责（该职责由 test/suites-client.mjs 第 1 节钉住）。

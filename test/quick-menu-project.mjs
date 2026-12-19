@@ -128,10 +128,16 @@ const menuSource = source.slice(source.indexOf("const SummonQuickMenu = ("), sou
 ok("菜单通过 wbSessionWorkspace 取项目根", menuSource.includes("call('wbSessionWorkspace', { sessionId })"));
 ok("项目技能走 listSkills({ cwd })", menuSource.includes("call('listSkills', { cwd })"));
 ok("项目 MCP 走 getWorkspaceView({ wsPath: cwd })", menuSource.includes("call('getWorkspaceView', { wsPath: cwd })"));
-ok("项目子菜单渲染技能组与 MCP 组", menuSource.includes("key: 'project-skills-group'") && menuSource.includes("key: 'project-mcp-group'"));
+// 2026-12-13 用户裁决：本项目子菜单不再显示「技能」组头与图标——分类簇头已承担分区
+// 标签。MCP 段没有分类体系，组头照旧保留。
+ok("项目子菜单渲染 MCP 组头，技能组头已由分类簇头取代",
+  !menuSource.includes("key: 'project-skills-group'")
+  && menuSource.includes("key: 'project-mcp-group'")
+  && menuSource.includes("key: 'project-cat-' + token.header.key"));
 ok("两段都有内容才画分割线", menuSource.includes("skillRows.length && mcpRows.length ? h('div', { key: 'project-sep'"));
 ok("项目分支不渲染管理入口", menuSource.includes("isProject ? null : h('button', {"));
-ok("项目分支不渲染套件管理", menuSource.includes("isProject || kind.key !== 'skill'"));
+ok("套件管理入口在套件三级面板内（列表下方、分隔线之后）", menuSource.includes("ref: suitePanelRef")
+  && /dsh-mcp-quick-sep[\s\S]{0,800}?t\('管理套件…'\)/.test(menuSource));
 ok("项目空态有独立文案入口", menuSource.includes("isProject ? projectEmptyNote() : t('暂无可选项')"));
 
 // ── 6. 真实渲染冒烟：挂载阶段不得抛错（TDZ / 依赖数组）──────────────────────
