@@ -4,7 +4,8 @@
 //   R3 —— examples 优先、description 兜底的展示文案
 // 全部纯函数：零网络、零真实 ~/.dsh、零文件写盘（wb-market.js 里的远端解析入口
 // 在 wbConnectorCatalog 内部，本套件直接对投影函数构造 connectors.json 样例真跑）。
-import { injectionRuleNote, visibleInOf, matchesVisibleIn, displayCopyOf } from "../lib/wb-market.js";
+import { readFile } from "node:fs/promises";
+import { injectionRuleNote, visibleInOf, matchesVisibleIn, displayCopyOf, normalizeConnectorServerName } from "../lib/wb-market.js";
 
 let failed = 0;
 const ok = (name, condition, extra = "") => {
@@ -97,6 +98,24 @@ const indexWithRules = {
   // 完全没有英文时不在数据层硬塞中文：返回空串，由 UI 决定占位还是回落。
   ok("R3 英文投影：缺英文时返回空串（UI 负责占位）",
     displayCopyOf({ description_zh: "中文描述", examples_zh: ["中文示例"] }, true).body === "");
+}
+
+// ── R4：连接器目录 serverName 归一（issue #42）────────────────────────────────
+{
+  ok("R4 合法名原样保留", normalizeConnectorServerName("camscanner-mcp") === "camscanner-mcp");
+  ok("R4 剥离 connector: 前缀", normalizeConnectorServerName("connector:camscanner-mcp") === "camscanner-mcp");
+  ok("R4 前后空白一并清掉", normalizeConnectorServerName(" connector:crm-data-gateway ") === "crm-data-gateway");
+  ok("R4 只剥一层前缀，不做其他改名", normalizeConnectorServerName("connector:connector:x") === "connector:x");
+  ok("R4 剥完为空时原样返回（让导入层照常报错）", normalizeConnectorServerName("connector:") === "connector:");
+  ok("R4 其他非法名（中文/超长）不擅改", normalizeConnectorServerName("云图外贸工作台") === "云图外贸工作台");
+  ok("R4 空值不抛错", normalizeConnectorServerName(null) === "" && normalizeConnectorServerName(undefined) === "");
+  // 接线针：预览入口必须真的调用归一；反向自测证明旧直通写法会失配。
+  const marketSource = await readFile(new URL("../lib/wb-market.js", import.meta.url), "utf8");
+  ok("R4 wbConnectorPreview 走归一函数",
+    /servers\[normalizeConnectorServerName\(key\)\] = value/.test(marketSource));
+  const naiveSource = marketSource.replace("servers[normalizeConnectorServerName(key)] = value", "servers[key] = value");
+  ok("R4 反向自测：旧直通写法会让接线针变红",
+    !/servers\[normalizeConnectorServerName\(key\)\] = value/.test(naiveSource));
 }
 
 console.log(failed === 0 ? "WB-CONNECTOR-META PASS" : `${failed} CHECK(S) FAILED`);
