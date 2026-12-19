@@ -55,11 +55,21 @@ const DEMO_FRONTMATTER = [
 /** 按宿主 parseFrontmatter 的语义切出 frontmatter 块并解析（测试侧复核用）。 */
 function parseFrontmatter(text) {
   const firstBreak = text.indexOf('\n');
+  if (firstBreak < 0) return null;
   if (text.slice(0, firstBreak).replace(/\r$/, '') !== '---') return null;
   const rest = text.slice(firstBreak + 1);
-  const close = rest.split('\n').findIndex((line) => line.replace(/\r$/, '') === '---');
-  if (close < 0) return null;
-  return parse(rest.split('\n').slice(0, close).join('\n'));
+  // 与宿主同口径：切到闭行行首，保留块尾换行（CRLF 也是原文切片的一部分）。
+  let lineStart = 0;
+  while (lineStart <= rest.length) {
+    const nextBreak = rest.indexOf('\n', lineStart);
+    const lineEnd = nextBreak < 0 ? rest.length : nextBreak;
+    if (rest.slice(lineStart, lineEnd).replace(/\r$/, '') === '---') {
+      return parse(rest.slice(0, lineStart));
+    }
+    if (nextBreak < 0) return null;
+    lineStart = nextBreak + 1;
+  }
+  return null;
 }
 
 // ── 1. 纯函数 editInvocationFlag ─────────────────────────────────────────────
@@ -114,6 +124,43 @@ function parseFrontmatter(text) {
       !crlfOut.slice(0, crlfOut.indexOf('---', 4)).includes('\n--'),
   );
   ok('disable：CRLF 下 enable 复原', editInvocationFlag(crlfOut, false) === crlf);
+
+  // ── CRLF + frontmatter 末行是带引号标量（issue #43）────────────────────────
+  // 旧校验在拼块时吃掉尾换行，末行残留的 \r 紧贴引号结尾，yaml 抛
+  // Unexpected scalar at node end；合法文件因此连「启用」都点不动。
+  const quotedCrlf = [
+    '---',
+    'name: demo',
+    'description: a demo skill',
+    'metadata:',
+    '  version: "3.19.0"',
+    '  mcp-compatible: "1.8.0 (long version note)"',
+    '---',
+    '',
+    '# demo body',
+    '',
+  ].join('\r\n');
+  const quotedDisabled = editInvocationFlag(quotedCrlf, true);
+  let quotedDisabledParsed = null;
+  try { quotedDisabledParsed = parseFrontmatter(quotedDisabled); } catch { quotedDisabledParsed = null; }
+  ok(
+    'CRLF + 引号末行：disable 后块仍可解析且标志为 true',
+    quotedDisabledParsed?.[DISABLED_INVOCATION_KEY] === true
+      && quotedDisabledParsed?.metadata?.['mcp-compatible'] === '1.8.0 (long version note)',
+  );
+  const quotedEnabled = editInvocationFlag(quotedDisabled, false);
+  let quotedEnabledParsed = null;
+  try { quotedEnabledParsed = parseFrontmatter(quotedEnabled); } catch { quotedEnabledParsed = null; }
+  ok('CRLF + 引号末行：enable 后块仍可解析', quotedEnabledParsed?.name === 'demo');
+  ok('CRLF + 引号末行：enable 复原原文（CRLF 保留）', quotedEnabled === quotedCrlf);
+  // 反向自测：旧拼块（join 丢尾换行）确实解析失败，证明上面挡的是真问题。
+  {
+    const lines = quotedCrlf.slice(quotedCrlf.indexOf('\n') + 1).split('\n');
+    const close = lines.findIndex((line) => line.replace(/\r$/, '') === '---');
+    let oldWayParses = true;
+    try { parse(lines.slice(0, close).join('\n')); } catch { oldWayParses = false; }
+    ok('反向自测：旧 join 拼块对同一文件确实抛错', oldWayParses === false);
+  }
 
   ok('无 frontmatter（纯正文）→ null', editInvocationFlag('# just a doc\n', true) === null);
   ok('frontmatter 未闭合 → null', editInvocationFlag('---\nname: x\n', true) === null);
@@ -199,6 +246,55 @@ const cwd = join(base, 'project');
       on.changed === true && (await readFile(manifest, 'utf8')) === DEMO_FRONTMATTER,
     );
   }
+}
+
+// ── 2b. 落盘：CRLF + 引号末行，禁用 / 释放两个方向都必须成功（issue #43）──────
+{
+  const dir = join(home, '.dsh', 'skills', 'quoted-crlf');
+  await mkdir(dir, { recursive: true });
+  const manifest = join(dir, 'SKILL.md');
+  const quotedCrlf = [
+    '---',
+    'name: quoted-crlf',
+    'description: crlf skill ending with a quoted scalar',
+    'metadata:',
+    '  version: "3.19.0"',
+    '  mcp-compatible: "1.8.0 (long version note)"',
+    '---',
+    '',
+    '# body',
+    '',
+  ].join('\r\n');
+  await writeFile(manifest, quotedCrlf);
+
+  // ① 原本就是启用态直接点「启用」：走完校验、不算改动，也不能抛错。
+  const noop = await setSkillModelInvocationOnDisk(
+    { name: 'quoted-crlf', source: 'user-dsh', path: manifest },
+    { disabled: false, home, cwd },
+  );
+  ok('CRLF + 引号末行：启用态再点启用不抛错且 changed=false', noop.changed === false);
+
+  // ② 禁用
+  const off = await setSkillModelInvocationOnDisk(
+    { name: 'quoted-crlf', source: 'user-dsh', path: manifest },
+    { disabled: true, home, cwd },
+  );
+  ok('CRLF + 引号末行：禁用写盘成功', off.changed === true);
+  const offText = await readFile(manifest, 'utf8');
+  ok(
+    'CRLF + 引号末行：禁用后宿主语义为 modelInvocable=false 且 CRLF 保留',
+    parseFrontmatter(offText)?.[DISABLED_INVOCATION_KEY] === true && offText.includes('\r\n'),
+  );
+
+  // ③ 释放（回归点：旧实现就是在这里因引号末行解析失败卡死）
+  const on = await setSkillModelInvocationOnDisk(
+    { name: 'quoted-crlf', source: 'user-dsh', path: manifest },
+    { disabled: false, home, cwd },
+  );
+  ok(
+    'CRLF + 引号末行：释放写盘成功并逐字节复原',
+    on.changed === true && (await readFile(manifest, 'utf8')) === quotedCrlf,
+  );
 }
 
 // ── 3. 扁平 <name>.md 形态 ───────────────────────────────────────────────────
