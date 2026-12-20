@@ -1,4 +1,6 @@
 // issue #33 回归：DSH 0.2.3-alpha.3 移除了 `ctx.tools.schemas()`，只留 `getAll(scope?)`。
+// issue #40 回归：新宿主 `getAll(scope)` 的 scope 仍是 ScopeKey，传 `scoped.ctx` 会回落
+// 到 unscoped 根、把项目 MCP 读成 0 工具（v2.5.16 引入，v2.5.21 修）。
 //
 // 用户报的是「MCP 面板整体空白」：`toolInventory()` 里的 `ctx.tools.schemas()` 抛
 // TypeError，`listMcpServers()` 在组装 servers 之前就 reject，于是 list / status / tools
@@ -6,8 +8,8 @@
 //
 // 本套件钉四件事：
 //  A. 双宿主读取：只有 schemas（旧）/ 只有 getAll（新）/ 都没有（未来再改）；
-//  B. 作用域语义：新宿主必须按作用域上下文读，**不能**把标签对象传给 getAll
-//     （selectRoot 会落到 unscoped 根，静默读到别的作用域——比抛错更危险）；
+//  B. 作用域语义：两代宿主都按 ScopeKey 读；新宿主传 Context 会静默回落 unscoped 根，
+//     所以断言实参是 scopeKey，且替身按真实宿主行为「未知 scope 回落全局」建模；
 //  C. 失败不连坐：工具视图读不到时 toolInventory 返回空清单 + error，不抛；
 //  D. 迁移完整性：lib/ 里不允许再有 `tools.schemas(` 实调用（注释不算），
 //     五个调用点全部走兼容层。
@@ -49,27 +51,46 @@ const newHost = (schemas, spy) => ({
   ok("getAll 返回 undefined：当空清单", readToolSchemas({ getAll: () => undefined }, undefined).schemas.length === 0);
 }
 
-// ══ B. 作用域视图：新宿主读上下文，旧宿主读标签 ═════════════════════════
+// ══ B. 作用域视图：两代宿主都按 ScopeKey 读（issue #40） ════════════════
 {
   const scopeKey = { dshMcpProjectConn: true, wsPath: "/w", serverName: "proj" };
   const scopeCtx = { scopedContext: true };
   const entry = { scopeKey, scoped: { ctx: scopeCtx }, serverName: "proj" };
 
+  // 真实 DSH 语义：getAll(scope) → selectRoot(scope) → scopeChainOf(scope) 查 WeakMap；
+  // 传进来的不是已登记的 ScopeKey（例如 Context）就回落 unscoped 根，只看到全局工具。
+  const scopedHost = (key, scopedTools, globalTools, spy) => ({
+    getAll: (scope) => {
+      if (spy) spy.push(scope);
+      return scope === key ? scopedTools : globalTools;
+    },
+  });
+
   const calls = [];
-  const fresh = scopedToolSchemas(newHost([schema("mcp__proj__run")], calls), entry);
+  const fresh = scopedToolSchemas(scopedHost(scopeKey, [schema("mcp__proj__run")], [schema("mcp__global__ping")], calls), entry);
   ok("新宿主：作用域视图非空", fresh.schemas.length === 1 && fresh.error === "");
-  ok("新宿主：按作用域上下文读，不用标签对象", calls.length === 1 && calls[0] === scopeCtx, `calls=${JSON.stringify(calls)}`);
-  ok("新宿主：从未把 scopeKey 传给 getAll", !calls.includes(scopeKey));
+  ok("新宿主：按 scopeKey 读", calls.length === 1 && calls[0] === scopeKey, `calls=${JSON.stringify(calls)}`);
+  ok("新宿主：读到的是作用域工具，不是回落的全局工具", fresh.schemas[0].name === "mcp__proj__run");
+  ok("新宿主：从未把 Context 传给 getAll", !calls.includes(scopeCtx));
+
+  // 反向自测：如果（像 v2.5.16 那样）把 Context 传给 getAll，替身会回落到全局工具——
+  // 证明上面的断言真能抓住 #40，而不是替身随便返回非空就过。
+  const bugCalls = [];
+  const buggy = scopedHost(scopeKey, [schema("mcp__proj__run")], [schema("mcp__global__ping")], bugCalls);
+  const buggyView = buggy.getAll(scopeCtx);
+  ok("替身保真：传 Context 会回落全局（旧写法必踩）", buggyView.length === 1 && buggyView[0].name === "mcp__global__ping");
 
   const oldCalls = [];
   const legacy = { schemas: (scope) => { oldCalls.push(scope); return [schema("mcp__proj__run")]; } };
-  ok("旧宿主：按标签对象读（行为不变）", scopedToolSchemas(legacy, entry).schemas.length === 1 && oldCalls[0] === scopeKey);
+  ok("旧宿主：按 scopeKey 读（行为不变）", scopedToolSchemas(legacy, entry).schemas.length === 1 && oldCalls[0] === scopeKey);
 
-  const noCtx = scopedToolSchemas(newHost([], []), { scopeKey, serverName: "proj" });
-  ok("新宿主缺上下文：如实报错，不静默空", noCtx.schemas.length === 0 && noCtx.error.includes("作用域上下文缺失"), noCtx.error);
+  const noKey = scopedToolSchemas(scopedHost(scopeKey, [], [schema("mcp__global__ping")]), { serverName: "proj" });
+  ok("新宿主缺 scopeKey：如实报错，不静默读全局", noKey.schemas.length === 0 && noKey.error.includes("作用域标识缺失"), noKey.error);
+  const ctxOnly = scopedToolSchemas(scopedHost(scopeKey, [], [schema("mcp__global__ping")]), { scoped: { ctx: scopeCtx }, serverName: "proj" });
+  ok("新宿主只有 Context 没有 scopeKey：报错而不是拿全局", ctxOnly.schemas.length === 0 && ctxOnly.error.includes("作用域标识缺失"), ctxOnly.error);
 
-  const emptyCtx = scopedToolSchemas(newHost([], []), { scopeKey, scoped: { ctx: scopeCtx } });
-  ok("新宿主上下文里本来就没有工具：空清单但不是错误", emptyCtx.schemas.length === 0 && emptyCtx.error === "");
+  const emptyScope = scopedToolSchemas(scopedHost(scopeKey, [], [schema("mcp__global__ping")]), entry);
+  ok("新宿主作用域里本来就没有工具：空清单但不是错误", emptyScope.schemas.length === 0 && emptyScope.error === "");
 }
 
 // ══ C. toolInventory：读不到工具不得拖垮 list / status / tools ══════════
